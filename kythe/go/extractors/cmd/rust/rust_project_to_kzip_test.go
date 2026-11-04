@@ -701,6 +701,39 @@ func TestWriteCrate(t *testing.T) {
 			},
 			expectWriteCrateErr: false,
 		},
+		{
+			name:        "Root module not at front and others unsorted",
+			crateToTest: crate0,
+			mockCollector: &MockCollectCrateSources{
+				Results: map[string]struct {
+					Files  []string
+					Inputs []*apb.CompilationUnit_FileInput
+					Err    error
+				}{
+					"crate0/src": {
+						Files: []string{"crate0/src/z.rs", "crate0/src/lib.rs", "crate0/src/a.rs"},
+						Inputs: []*apb.CompilationUnit_FileInput{
+							{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/z.rs"}, Info: &apb.FileInfo{Path: "crate0/src/z.rs", Digest: "digest-z0"}},
+							{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/lib.rs"}, Info: &apb.FileInfo{Path: "crate0/src/lib.rs", Digest: "digest-lib0"}},
+							{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/a.rs"}, Info: &apb.FileInfo{Path: "crate0/src/a.rs", Digest: "digest-a0"}},
+						},
+						Err: nil,
+					},
+					"vendor/crate1/src": {Files: []string{"vendor/crate1/src/lib.rs"}, Inputs: crate1FileInputs, Err: nil},
+				},
+			},
+			mockKzipWriter: &MockKzipWriter{},
+			expectedUnit: &apb.CompilationUnit{
+				VName: &spb.VName{Corpus: corpus, Language: "rust"},
+				RequiredInput: append(append(slices.Clone(crate1FileInputs), projectJsonFileInput),
+					&apb.CompilationUnit_FileInput{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/z.rs"}, Info: &apb.FileInfo{Path: "crate0/src/z.rs", Digest: "digest-z0"}},
+					&apb.CompilationUnit_FileInput{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/lib.rs"}, Info: &apb.FileInfo{Path: "crate0/src/lib.rs", Digest: "digest-lib0"}},
+					&apb.CompilationUnit_FileInput{VName: &spb.VName{Corpus: corpus, Path: "crate0/src/a.rs"}, Info: &apb.FileInfo{Path: "crate0/src/a.rs", Digest: "digest-a0"}},
+				),
+				SourceFile: []string{"crate0/src/lib.rs", "crate0/src/a.rs", "crate0/src/z.rs"},
+			},
+			expectWriteCrateErr: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -763,8 +796,6 @@ func TestWriteCrate(t *testing.T) {
 			fmt.Printf("added unit: %v\n", mockWriter.AddedUnit)
 
 			// Sort slices for consistent comparison
-			sort.Strings(mockWriter.AddedUnit.SourceFile)
-			sort.Strings(tt.expectedUnit.SourceFile)
 			sort.Slice(mockWriter.AddedUnit.RequiredInput, func(i, j int) bool {
 				pathI := mockWriter.AddedUnit.RequiredInput[i].Info.Path
 				pathJ := mockWriter.AddedUnit.RequiredInput[j].Info.Path
@@ -1067,7 +1098,7 @@ func TestSynthesizeProjectJson(t *testing.T) {
 					// Crate 1 (index 0), depends on crate 3 (new index 1)
 					makeTestCrate(1, "crate1", []dep{{CrateId: 1, Name: "crate3"}}, true), // Dep ID updated to 1
 					// Crate 3 (index 1)
-					makeTestCrate(3, "crate3", []dep{}, true),
+					makeTestCrate(3, "crate3", []dep{}, false),
 				},
 			},
 		},
@@ -1088,11 +1119,11 @@ func TestSynthesizeProjectJson(t *testing.T) {
 					// Crate 0 (index 0), depends on 1 (new index 1), 2 (new index 2)
 					makeTestCrate(0, "crate0", []dep{{CrateId: 1, Name: "crate1"}, {CrateId: 2, Name: "crate2"}}, true),
 					// Crate 1 (index 1), depends on 3 (new index 3)
-					makeTestCrate(1, "crate1", []dep{{CrateId: 3, Name: "crate3"}}, true),
+					makeTestCrate(1, "crate1", []dep{{CrateId: 3, Name: "crate3"}}, false),
 					// Crate 2 (index 2), depends on 3 (new index 3)
-					makeTestCrate(2, "crate2", []dep{{CrateId: 3, Name: "crate3"}}, true),
+					makeTestCrate(2, "crate2", []dep{{CrateId: 3, Name: "crate3"}}, false),
 					// Crate 3 (index 3)
-					makeTestCrate(3, "crate3", []dep{}, true),
+					makeTestCrate(3, "crate3", []dep{}, false),
 				},
 			},
 		},
@@ -1114,7 +1145,7 @@ func TestSynthesizeProjectJson(t *testing.T) {
 					// crate0 depends on crate2, which is now the 1st crate in the array (0-indexed)
 					makeTestCrate(0, "crate0", []dep{{CrateId: 1, Name: "crate2"}}, true),
 					// Crate 2
-					makeTestCrate(1, "crate2", []dep{}, true),
+					makeTestCrate(1, "crate2", []dep{}, false),
 				},
 			},
 		},
