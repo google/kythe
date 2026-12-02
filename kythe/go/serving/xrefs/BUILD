@@ -62,6 +62,8 @@ go_test(
         "//kythe/proto:xref_go_proto",
         "@com_github_google_codesearch//index",
         "@org_bitbucket_creachadair_stringset//:stringset",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//status",
         "@org_golang_google_protobuf//encoding/prototext",
         "@org_golang_google_protobuf//proto",
         "@org_golang_x_text//encoding",

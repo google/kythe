@@ -19,6 +19,8 @@ package xrefs
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"flag"
 	"math"
 	"math/rand"
@@ -40,6 +42,8 @@ import (
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/transform"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 
@@ -3621,5 +3625,42 @@ func cp(corpus, root, path string) *cpb.CorpusPath {
 		Corpus: corpus,
 		Root:   root,
 		Path:   path,
+	}
+}
+
+func TestCrossReferences_InvalidPageToken(t *testing.T) {
+	st := tbl.Construct(t)
+
+	var overLimitBuf [binary.MaxVarintLen64]byte
+	n := binary.PutUvarint(overLimitBuf[:], uint64(maxDecodedPageTokenBytes+1))
+
+	tests := []struct {
+		name      string
+		pageToken string
+	}{
+		{
+			name:      "snappy_4gib_bomb",
+			pageToken: "/////w8=",
+		},
+		{
+			name:      "snappy_over_limit",
+			pageToken: base64.StdEncoding.EncodeToString(overLimitBuf[:n]),
+		},
+		{
+			name:      "snappy_malformed_varint",
+			pageToken: base64.StdEncoding.EncodeToString([]byte{0x80}),
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := st.CrossReferences(ctx, &xpb.CrossReferencesRequest{
+				Ticket:    []string{"kythe://someCorpus?lang=otpl#signature"},
+				PageToken: tc.pageToken,
+			})
+			if got := status.Code(err); got != codes.InvalidArgument {
+				t.Errorf("CrossReferences(PageToken=%q): got status code %v (err=%v), want %v", tc.pageToken, got, err, codes.InvalidArgument)
+			}
+		})
 	}
 }
