@@ -72,6 +72,7 @@ var (
 
 	responseLeewayTime = flag.Duration("xrefs_response_leeway_time", 50*time.Millisecond, "If possible, leave this much time at the end of a CrossReferencesRequest to return any results already read")
 )
+const maxDecodedPageTokenBytes = 64 << 10
 
 func init() {
 	flag.Var(&experimentalCrossReferenceIndirectionKinds, "experimental_cross_reference_indirection_kinds",
@@ -655,19 +656,19 @@ func (c xrefCategory) AddCount(reply *xpb.CrossReferencesReply, idx *srvpb.Paged
 	switch c {
 	case xrefCategoryDef:
 		if pageSet.Contains(idx) {
-			reply.Total.Definitions += int64(idx.Count)
+			reply.Total.Definitions += int(idx.Count)
 		} else {
-			reply.Filtered.Definitions += int64(idx.Count)
+			reply.Filtered.Definitions += int(idx.Count)
 		}
 	case xrefCategoryDecl:
 		if pageSet.Contains(idx) {
-			reply.Total.Declarations += int64(idx.Count)
+			reply.Total.Declarations += int(idx.Count)
 		} else {
-			reply.Filtered.Declarations += int64(idx.Count)
+			reply.Filtered.Declarations += int(idx.Count)
 		}
 	case xrefCategoryRef:
 		if pageSet.Contains(idx) {
-			reply.Total.RefEdgeToCount[strings.TrimPrefix(idx.Kind, "%")] += int64(idx.Count)
+			reply.Total.RefEdgeToCount[strings.TrimPrefix(idx.Kind, "%")] += int(idx.Count)
 			reply.Total.References += int64(idx.Count)
 		} else {
 			reply.Filtered.RefEdgeToCount[strings.TrimPrefix(idx.Kind, "%")] += int64(idx.Count)
@@ -752,7 +753,7 @@ func (t *Table) CrossReferences(ctx context.Context, req *xpb.CrossReferencesReq
 		if err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "invalid page_token: %q", req.PageToken)
 		}
-		if dlen, derr := snappy.DecodedLen(rec); derr != nil || dlen > 64<<10 {
+		if dlen, derr := snappy.DecodedLen(rec); derr != nil || dlen > maxDecodedPageTokenBytes {
 			return nil, status.Error(codes.InvalidArgument, "invalid page_token")
 		}
 		rec, err = snappy.Decode(nil, rec)
