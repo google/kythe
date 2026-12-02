@@ -3623,3 +3623,13 @@ func cp(corpus, root, path string) *cpb.CorpusPath {
 		Path:   path,
 	}
 }
+func TestCrossReferences_InvalidPageToken(t *testing.T) {
+	tbl := &Table{}
+	_, err := tbl.CrossReferences(context.Background(), &xpb.CrossReferencesRequest{
+		Ticket:    []string{"kythe://x"},
+		PageToken: "/////w8=", // Snappy uvarint declaring ~4 GiB decoded length
+	})
+	if got := status.Code(err); got != codes.InvalidArgument {
+		t.Errorf("CrossReferences with oversized page_token: got code %v (err=%v), want %v", got, err, codes.InvalidArgument)
+	}
+}
