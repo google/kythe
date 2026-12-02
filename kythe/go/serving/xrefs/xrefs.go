@@ -752,6 +752,9 @@ func (t *Table) CrossReferences(ctx context.Context, req *xpb.CrossReferencesReq
 		if err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "invalid page_token: %q", req.PageToken)
 		}
+		if dlen, derr := snappy.DecodedLen(rec); derr != nil || dlen > 64<<10 {
+			return nil, status.Error(codes.InvalidArgument, "invalid page_token")
+		}
 		rec, err = snappy.Decode(nil, rec)
 		if err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "invalid page_token: %q", req.PageToken)
