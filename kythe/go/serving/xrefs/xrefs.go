@@ -292,6 +292,11 @@ type MultiFilePatcher interface {
 const (
 	defaultPageSize = 2048
 	maxPageSize     = 10000
+
+	// maxDecodedPageTokenBytes limits the declared Snappy uncompressed size of a
+	// CrossReferences page token to prevent excessive memory allocation on
+	// malformed or adversarial tokens.
+	maxDecodedPageTokenBytes = 64 << 10
 )
 
 type nodeConverter struct {
@@ -751,6 +756,9 @@ func (t *Table) CrossReferences(ctx context.Context, req *xpb.CrossReferencesReq
 		rec, err := base64.StdEncoding.DecodeString(req.PageToken)
 		if err != nil {
 			return nil, status.Errorf(codes.InvalidArgument, "invalid page_token: %q", req.PageToken)
+		}
+		if dlen, derr := snappy.DecodedLen(rec); derr != nil || dlen > maxDecodedPageTokenBytes {
+			return nil, status.Error(codes.InvalidArgument, "invalid page_token")
 		}
 		rec, err = snappy.Decode(nil, rec)
 		if err != nil {
